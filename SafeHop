@@ -1,0 +1,66 @@
+task.wait(10)
+
+-- Services
+local Players = game:GetService("Players")
+local TeleportService = game:GetService("TeleportService")
+local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
+
+local LocalPlayer = Players.LocalPlayer
+local PlaceId = game.PlaceId
+
+-- Configuration
+local CHECK_INTERVAL = 0.5 -- seconds
+local NEARBY_DISTANCE = 50 -- studs
+local TIME_LIMIT = 120 -- seconds (3 minutes)
+local RETRY_DELAY = 2 -- seconds between teleport retries
+
+-- Timer
+local elapsedTime = 0
+local teleporting = false
+
+-- Helper function to server hop
+local function serverHop()
+    if teleporting then return end
+    teleporting = true
+
+    local success = false
+    while not success do
+        local ok, err = pcall(function()
+            TeleportService:Teleport(PlaceId, LocalPlayer)
+        end)
+        if ok then
+            success = true
+        else
+            warn("Teleport failed, retrying in "..RETRY_DELAY.."s: "..tostring(err))
+            wait(RETRY_DELAY)
+        end
+    end
+end
+
+-- Main loop
+RunService.Heartbeat:Connect(function(dt)
+    if teleporting then return end
+
+    elapsedTime = elapsedTime + dt
+
+    -- Check time limit
+    if elapsedTime >= TIME_LIMIT then
+        serverHop()
+        return
+    end
+
+    -- Check nearby players
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+            local humanoid = player.Character:FindFirstChild("Humanoid")
+            if humanoid and humanoid.Health > 0 then
+                local distance = (player.Character.HumanoidRootPart.Position - LocalPlayer.Character.HumanoidRootPart.Position).Magnitude
+                if distance <= NEARBY_DISTANCE then
+                    serverHop()
+                    return
+                end
+            end
+        end
+    end
+end)
